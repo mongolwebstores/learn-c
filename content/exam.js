@@ -649,7 +649,7 @@ const start = '#include <iostream>\nusing namespace std;\n\nint main()\n{\n    \
 tasks.forEach(t => { t.sol = program(t); });
 window.EXAM = { packs, tasks, program, start,
   odd: [
-    [R`$j = (++i) + (i++);$`, 'The same variable changes twice in one line. C++ gives no fixed answer for this, so two computers may print two different numbers. If your class has a rule for it, use that rule.'],
+    [R`$k = n++ * n++;$`, 'The same variable changes twice in one line. C++ gives no fixed answer for this, so two computers may print two different numbers. If your class has a rule for it, use that rule.'],
     [R`$#include <iostream.h>$ and $void main()$`, R`Older books write it this way. New compilers refuse it. Write $#include <iostream>$, $using namespace std;$ and $int main()$.`],
     [R`$int a[n];$`, R`Some compilers allow a variable as the size. Standard C++ doesn't. Use a fixed number, or $const int n = 5;$.`]
   ] };

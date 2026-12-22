@@ -37,7 +37,8 @@ function answerBox(q, val, open) {
 const RUN = { cpp: true, maxSteps: 60000 };
 function judge(q, val) {
   if (val === undefined || val === null || val === '') return { ok: false, none: 1 };
-  if (q.k === 'out') { const a = flat(val), ok = a === flat(q.a); return ok || a.replace(/ /g, '') !== flat(q.a).replace(/ /g, '') ? { ok } : { ok: true, note: 'On paper, write the spaces too.' }; }
+  if (q.k === 'out') { const a = flat(val), ok = a === flat(q.a); if (ok || a.replace(/ /g, '') !== flat(q.a).replace(/ /g, '')) return { ok };
+    const gaps = s => { const l = []; let n = 0; for (const c of s) c === ' ' ? l.push(n) : n++; return l; }, want = gaps(flat(q.a)); return gaps(a).some(x => !want.includes(x)) ? { ok: false, note: 'Close! But the program prints no space there.' } : { ok: true, note: `On paper, write the spaces too: \`${flat(q.a)}\`.` }; }
   if (q.k === 'pick') return { ok: val === q.a };
   if (q.k === 'duel') return { ok: (val === 'r') === (q.claim === q.a) };
   if (q.k === 'bug') return { ok: val === q.line };
