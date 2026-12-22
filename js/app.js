@@ -2,10 +2,10 @@
 (function () {
 'use strict';
 const KEY = 'amper1', $ = s => document.querySelector(s), main = $('#main');
-const blank = () => ({ done: {}, at: {}, quiz: {}, stamps: {}, bugs: {}, wear: [], solved: {}, name: '', quiet: false, big: false, last: '' });
+const blank = () => ({ done: {}, at: {}, quiz: {}, stamps: {}, bugs: {}, wear: [], solved: {}, said: {}, exam: {}, name: '', quiet: false, big: false, last: '' });
 let store = blank(); try { store = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { /* private mode */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (_) { /* private mode */ } };
-const App = window.App = { get store() { return store; } };
+const App = window.App = { get store() { return store; }, save };
 const L = window.L = p => typeof p === 'string' ? p : p[0];
 const T = window.T = (k, v) => { let s = L(UI[k] || ['?' + k, '?' + k]); for (const n in v || {}) s = s.split('{' + n + '}').join(v[n]); return s; };
 window.md = p => esc(L(p)).split(/\n\n/).map(x => x.replace(/`([^`]+)`/g, (_, c) => '<code>' + c.replace(/-&gt;/g, '-\u2060&gt;') + '</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')).join('<br><br>');
@@ -18,13 +18,22 @@ const toast = s => { const t = $('#toast'); t.textContent = s; t.classList.add('
 const live = s => { $('#live').textContent = s.replace(/<[^>]+>/g, ''); };
 const addBug = e => { const first = !store.bugs[e.code]; store.bugs[e.code] = (store.bugs[e.code] || 0) + 1; save(); if (first) toast(T('bugSaved')); };
 const bubble = (html, o = {}) => `<div class="talk ${o.cls || ''}">${store.quiet && !o.keep ? '' : `<div class="talk-fox" data-same="${esc(JSON.stringify([o.fox, store.wear]))}">${Fox.fox(Object.assign({ wear: store.wear }, o.fox))}</div>`}<div class="bubble">${html}</div></div>`;
+/* the wolf: one short line when something goes right. The words are chosen once and then stay until the next step */
+const wolfText = s => s.split('{a}').join(store.name || T('friend'));
+const wolfSay = (kind, skip) => {
+  const all = WOLF[kind], at = store.said = Object.assign({}, store.said); let i = at[kind] || 0, s;
+  if (!at.hello) { at.hello = 1; s = WOLF.hello; } else { while (skip && skip.test(all[i % all.length])) i++; s = all[i % all.length]; at[kind] = i + 1; }
+  save(); return { s: wolfText(s), mood: ['happy', 'wink', 'open'][i % 3] };
+};
+const wolfRow = w => w ? `<div class="wolf" data-k="wolf" data-same="${esc(w.s)}"><p><span class="sr">The wolf says: </span>${esc(w.s)}</p>${store.quiet ? '' : `<div class="wolf-peek">${Wolf.face(w.mood)}</div>`}</div>` : '';
+const hasGift = r => r.lessons.every(l => store.done[l.id]);
 let S = {}, route = '';
 
 /* ---------------------------------------------------------------- frame */
 function frame() {
   document.title = T('title'); $('.skip').textContent = T('skip');
   document.documentElement.className = M.calm() ? 'calm' : ''; document.body.className = store.big ? 'big' : '';
-  const cur = route.split('/')[1] || '', on = k => (k === '' ? ['', 'map', 'lesson', 'quiz'] : [k]).includes(cur) ? 'aria-current="page"' : '';
+  const cur = route.split('/')[1] || '', on = k => (k === '' ? ['', 'map', 'lesson', 'quiz', 'exam'] : [k]).includes(cur) ? 'aria-current="page"' : '';
   const ic = { '': '<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>', play: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>', notes: '<path d="M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5"/>', errors: '<path d="M12 8c4 0 5 3 5 6s-2 6-5 6-5-3-5-6 1-6 5-6zM12 8v12M9 8c0-3 6-3 6 0M3 9l4 2M21 9l-4 2M3 19l4-2M21 19l-4-2"/>', pass: '<path d="M3 6h18v12H3zM8 10v4M12 10h6M12 14h4"/>' };
   const item = (k, t) => `<a href="#/${k}" data-k="${k || 'home'}" class="n-${k || 'home'}" ${on(k)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg><span>${T(t)}</span></a>`;
   M.morph($('#top'), `<a class="brand" data-k="brand" data-same="b" href="#/">${Fox.mark()}<span>Amper</span></a><nav data-k="nav" aria-label="${T('menu')}">${item('', 'learn')}${item('play', 'play')}${item('notes', 'notes')}${item('errors', 'errors')}${item('pass', 'pass')}</nav>`);
@@ -36,7 +45,7 @@ function home() {
   S.n = S.n || 3; const started = Object.keys(store.done).length > 0, now = roomNow(), wear = store.wear;
   main.innerHTML = `<section class="hero" data-scene>${Art.sun()}${Art.cloud(1)}${Art.cloud(2)}${Art.cloud(3)}<div class="hero-in"><h1><span data-l>${T('h1a')}</span><br><span data-l>${T('h1b')}</span></h1><p>${T('lead')}</p><a class="btn pri xl" href="${nextUp()}">${started ? T('goon') : T('start')}</a></div>
       <div class="scene">${Art.hill()}<button type="button" class="hero-fox" aria-label="Say hi to Amper"><span class="say" aria-live="polite"></span><span class="fx-body">${Fox.fox({ wear })}</span></button></div></section>
-    <section class="try lip" data-paste="0"><div class="try-text"><h2>${T('tryT')}</h2><p>${T('tryB')}</p>
+    ${Exam.door()}<section class="try lip" data-paste="0"><div class="try-text"><h2>${T('tryT')}</h2><p>${T('tryB')}</p>
         <div class="try-code"><code><i class="k-type">int</i> berries = </code><span class="spin"><button type="button" data-n="-1" aria-label="-1">−</button><output>${S.n}</output><button type="button" data-n="1" aria-label="+1">+</button></span><code>;</code><button type="button" class="btn pri" data-go>${T('run')}</button></div><p class="try-ok" aria-live="polite">${S.tried ? T('tryAfter') : ''}</p></div>
         <div class="try-hill"><div class="hill"></div></div></section>
       <section class="map" aria-labelledby="mapT"><h2 id="mapT">${T('mapT')}</h2><p>${T('mapB')}</p><div class="rooms"><svg class="tunnel" aria-hidden="true"></svg><div class="runner" aria-hidden="true">${Fox.fox({ pose: 'run', mood: 'happy', wear: wear.filter(w => w !== 'scarf') })}</div>
@@ -82,11 +91,11 @@ function lesson(id) {
       else h = bubble(`<p>${md(l.say)}</p>`, { fox: { mood: 'happy' } }) + `<p class="help">${T('watchHint')}</p>`;
     } else if (k === 'guess') {
       const pick = st.pick, o = pick === undefined ? null : D.opts[pick];
-      h = bubble(o ? `<p>${md(o[1])}</p>` : `<p>${md(D.q)}</p>`, { fox: o ? o[2] ? happy : wrongFox : { pose: 'tilt' } }) + (o ? `<p class="help">${md(D.q)}</p>` : '') + `<div class="opts">${order(D.opts, id).map(i => { const x = D.opts[i]; return `<button type="button" class="opt ${pick === i ? x[2] ? 'right' : 'wrong' : ''}" data-pick="${i}" aria-pressed="${pick === i}">${typeof x[0] === 'string' ? `<code>${esc(x[0]).replace(/`/g, '')}</code>` : md(x[0])}${pick === i ? `<span>${x[2] ? '✓' : '✗'}</span>` : ''}</button>`; }).join('')}</div>${o ? '' : `<p class="help">${T('guessFree')}</p>`}`;
+      h = bubble(o ? `<p>${md(o[1])}</p>` : `<p>${md(D.q)}</p>`, { fox: o ? o[2] ? happy : wrongFox : { pose: 'tilt' } }) + (o && o[2] ? wolfRow(st.wolf) : '') + (o ? `<p class="help">${md(D.q)}</p>` : '') + `<div class="opts">${order(D.opts, id).map(i => { const x = D.opts[i]; return `<button type="button" class="opt ${pick === i ? x[2] ? 'right' : 'wrong' : ''}" data-pick="${i}" aria-pressed="${pick === i}">${typeof x[0] === 'string' ? `<code>${esc(x[0]).replace(/`/g, '')}</code>` : md(x[0])}${pick === i ? `<span>${x[2] ? '✓' : '✗'}</span>` : ''}</button>`; }).join('')}</div>${o ? '' : `<p class="help">${T('guessFree')}</p>`}`;
     } else if (k === 'brk') {
-      h = st.ok ? bubble(`<p>${md(D.after)}</p>`, { fox: happy }) + `<p class="help">${md(D.task)}</p>` : bubble(`<p>${md(D.task)}</p>`, { fox: { mood: 'happy' } }) + (st.msg ? `<p class="help strong">${T(st.msg)}</p>` : '');
+      h = st.ok ? bubble(`<p>${md(D.after)}</p>`, { fox: happy }) + wolfRow(st.wolf) + `<p class="help">${md(D.task)}</p>` : bubble(`<p>${md(D.task)}</p>`, { fox: { mood: 'happy' } }) + (st.msg ? `<p class="help strong">${T(st.msg)}</p>` : '');
     } else {
-      const hints = D.hints.slice(0, st.hint || 0); h = (st.ok ? bubble(`<p><strong>${T('yay')}</strong></p>`, { fox: happy }) + `<p class="help">${md(D.task)}</p>` : bubble(`<p>${md(D.task)}</p>`, { fox: { pose: 'sit' } })) + (st.res && !st.ok ? result(st.res) : '');
+      const hints = D.hints.slice(0, st.hint || 0); h = (st.ok ? bubble(`<p><strong>${T('yay')}</strong></p>`, { fox: happy }) + wolfRow(st.wolf) + `<p class="help">${md(D.task)}</p>` : bubble(`<p>${md(D.task)}</p>`, { fox: { pose: 'sit' } })) + (st.res && !st.ok ? result(st.res) : '');
       h += `<button type="button" class="btn pri wide" data-check>${T('check')}</button>`;
       if (!st.ok) h += hints.map(x => `<p class="hint">${md(x)}</p>`).join('') + (st.sol ? `<p class="hint">${T('solSay')}</p>` : `<button type="button" class="btn gho" data-hint>${(st.hint || 0) >= D.hints.length ? T('showSol') : st.hint ? T('hintNext') : T('hint')}</button>`);
       if (st.ok && k === 'make') h += `<details class="real" open><summary>${T('real')}</summary><p>${md(l.real)}</p></details>`;
@@ -96,7 +105,7 @@ function lesson(id) {
   lab.onStep = talk;
   lab.onEnd = b => {
     if (k === 'see' && b.state === 'done') st.ok = 1;
-    if (k === 'brk') { const codes = [b.err && b.err.code, ...b.warnings.map(w => w.code)]; if (b.code !== lab.start0 && codes.includes(D.want)) { if (!st.ok) setTimeout(() => M.burst(main.querySelector('.lab-msg') || main, 16), 260); st.ok = 1; st.msg = ''; } else if (!st.ok) st.msg = b.err || b.warnings.length ? 'otherErr' : 'tryBreak'; }
+    if (k === 'brk') { const codes = [b.err && b.err.code, ...b.warnings.map(w => w.code)]; if (b.code !== lab.start0 && codes.includes(D.want)) { if (!st.ok) { st.wolf = wolfSay('broke'); setTimeout(() => M.burst(main.querySelector('.lab-msg') || main, 16), 260); } st.ok = 1; st.msg = ''; } else if (!st.ok) st.msg = b.err || b.warnings.length ? 'otherErr' : 'tryBreak'; }
     if (lab.editable) { if (b.err) addBug(b.err); b.warnings.forEach(addBug); }
     talk();
   };
@@ -106,14 +115,14 @@ function lesson(id) {
     if (!D.lines) for (const t of tests) { const r = CFox.runAll(src, t.in); if (r.err) { st.res = { err: r.err, t }; break; } if (norm(r.out) !== norm(t.out)) { st.res = { t, out: r.out }; break; } if (D.noLeak && r.leaks) { st.res = { leak: 1 }; break; } }
     else { const r = CFox.runAll(src, ''); if (r.err) st.res = { err: r.err, t: { in: '' } }; else if (r.out.trim().split('\n').filter(x => x.trim()).length < D.lines) st.res = { lines: D.lines }; }
     if (!st.res && D.must) { const clean = src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''), miss = D.must.filter(m => m === '*' ? !/(^|[\s;{(])\*\s*\w+\s*(=|\+=|\+\+)/m.test(clean) : !clean.includes(m)); if (miss.length) st.res = { must: miss.map(m => m === '*' ? '*p' : m) }; }
-    if (st.res && st.res.err) { const inp = st.res.t.in; st.res = null; lab.runWith(inp); } else if (!st.res) { if (!st.ok) M.burst(main.querySelector('[data-check]'), 34); st.ok = 1; }
+    if (st.res && st.res.err) { const inp = st.res.t.in; st.res = null; lab.runWith(inp); } else if (!st.res) { if (!st.ok) { st.wolf = wolfSay(st.sol ? 'peek' : k === 'fix' ? 'fixed' : 'made'); M.burst(main.querySelector('[data-check]'), 34); } st.ok = 1; }
     talk(); if (tutor.querySelector('.result')) M.shake(tutor.querySelector('.result')); const r = tutor.querySelector('.result') || lab.err && main.querySelector('.lab-msg') || tutor.querySelector('.bubble'); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   };
   main.querySelector('.lesson').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.step !== undefined) return go(+b.dataset.step);
     if (b.hasAttribute('data-next')) { store.at[id] = Math.max(store.at[id] || 0, S.step + 1); save(); if (S.step < 4) return go(S.step + 1); return st.ok || store.done[id] ? finish(l) : checkIt(); }
-    if (b.dataset.pick !== undefined) { const i = +b.dataset.pick; st.pick = i; st.ok = 1; talk(); const pb = tutor.querySelector(`[data-pick="${i}"]`); pb.focus({ preventScroll: true }); if (D.opts[i][2]) { M.hop(pb); M.burst(pb, 14); } else M.shake(pb); return; }
+    if (b.dataset.pick !== undefined) { const i = +b.dataset.pick; st.pick = i; st.ok = 1; if (!D.opts[i][2]) st.miss = 1; else if (!st.wolf) st.wolf = wolfSay(st.miss ? 'again' : 'first'); talk(); const pb = tutor.querySelector(`[data-pick="${i}"]`); pb.focus({ preventScroll: true }); if (D.opts[i][2]) { pb.scrollIntoView({ block: 'nearest', behavior: M.on() ? 'smooth' : 'auto' }); M.hop(pb); M.burst(pb, 14); } else M.shake(pb); return; }
     if (b.hasAttribute('data-hint')) { if ((st.hint || 0) >= D.hints.length) { st.sol = 1; lab.reset(D.sol); } else st.hint = (st.hint || 0) + 1; return talk(); }
     if (b.hasAttribute('data-check')) checkIt();
   };
@@ -128,11 +137,17 @@ function result(r) {
   return `<div class="result"><p>${T('notYet')}</p>${r.t.in ? `<h4>${T('whenTyped')}</h4><pre>${esc(r.t.in.trimEnd())}</pre>` : ''}<h4>${T('wanted')}</h4><pre>${esc(r.t.out)}</pre><h4>${T('got')}</h4><pre>${esc(r.out) || T('nothing')}</pre></div>`;
 }
 function finish(l) {
-  const first = !store.done[l.id]; store.done[l.id] = 1; delete store.at[l.id]; save(); const i = LESSONS.indexOf(l), nx = LESSONS[i + 1], same = nx && nx.room === l.room; S = { fin: l.id };
-  const draw = () => { main.innerHTML = `<div class="finish">${Fox.fox({ mood: 'happy', pose: 'wave', wear: store.wear })}<h1 tabindex="-1">${T('doneT')}</h1><p>${T('doneB')}</p><div class="lamps">${l.room.lessons.map(x => `<b class="lamp big ${store.done[x.id] ? 'on' : ''} ${x === l && first ? 'fresh' : ''}"></b>`).join('')}</div><div class="row">${same ? `<a class="btn pri" href="#/lesson/${nx.id}">${T('nextLesson')}: ${L(nx.t)}</a>` : `<a class="btn pri" href="#/quiz/${l.room.id}">${T('toQuiz')}</a>`}<a class="btn gho" href="#/map/${l.room.id}">${T('toMap')}</a></div><p class="small">${T('rest')}</p></div>`; };
-  S.draw = draw; draw(); party(first); frameTop(); main.querySelector('h1').focus({ preventScroll: true });
+  const first = !store.done[l.id]; store.done[l.id] = 1; delete store.at[l.id]; save(); const i = LESSONS.indexOf(l), nx = LESSONS[i + 1], same = nx && nx.room === l.room, peeked = ['fix', 'make'].some(k => S.st && S.st[k] && S.st[k].sol), w = first && wolfSay('lesson', peeked && /yourself/), g = first && hasGift(l.room) && WOLF.gifts[l.room.id]; S = { fin: l.id };
+  const draw = () => { main.innerHTML = `<div class="finish ${w ? 'duo' : ''}">${w ? `<p class="wolf-say"><span class="sr">The wolf says: </span>${esc(w.s)}</p><div class="fin-row">${Wolf.sit()}` : ''}${Fox.fox({ mood: 'happy', pose: 'wave', wear: store.wear })}${w ? '</div>' : ''}<h1 tabindex="-1">${T('doneT')}</h1><p>${T('doneB')}</p><div class="lamps">${l.room.lessons.map(x => `<b class="lamp big ${store.done[x.id] ? 'on' : ''} ${x === l && first ? 'fresh' : ''}"></b>`).join('')}</div>${g ? `<div class="present">${Wolf.gift(l.room.id)}<p><b>${esc(WOLF.left.replace('{x}', g.t))}</b> “${esc(wolfText(g.b))}” <a href="#/pass">${esc(WOLF.onPass)}</a></p></div>` : ''}<div class="row">${same ? `<a class="btn pri" href="#/lesson/${nx.id}">${T('nextLesson')}: ${L(nx.t)}</a>` : `<a class="btn pri" href="#/quiz/${l.room.id}">${T('toQuiz')}</a>`}<a class="btn gho" href="#/map/${l.room.id}">${T('toMap')}</a></div><p class="small">${T('rest')}</p></div>`; };
+  S.draw = draw; draw(); party(first); if (w) wolfIn(); frameTop(); main.querySelector('h1').focus({ preventScroll: true });
 }
 function party(big) { const f = main.querySelector('.fox'); M.anim(f, [{ transform: 'translateY(60vh) scale(.8,1.2)' }, { transform: 'translateY(-34px) scale(.96,1.06)', offset: .6 }, { transform: 'scale(1.08,.9)', offset: .82 }, { transform: 'none' }], { duration: 640, easing: 'ease-out' }); if (big) setTimeout(() => { if (main.contains(f)) M.burst(f, 46); }, 380); }
+/* he trots in after the fox has landed, speaks, then puts down what he brought */
+function wolfIn() {
+  const w = main.querySelector('.wolf-sit'), hop = (x, y, o) => ({ transform: `translate(${x}vw,${y}px)`, offset: o });
+  M.anim(w, [hop(-70, 0, 0), hop(-52, -30, .17), hop(-35, 0, .34), hop(-22, -24, .5), hop(-10, 0, .67), hop(-4, -14, .82), { transform: 'none' }], { duration: 900, delay: 420, easing: 'linear' });
+  M.pop(main.querySelector('.wolf-say'), 1240); const p = main.querySelector('.present'); if (p) M.anim(p, [{ transform: 'translateY(-70px) rotate(-5deg)', opacity: 0 }, { transform: 'translateY(6px)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 420, delay: 1500, easing: 'ease-out' });
+}
 function guide(l) {
   main.innerHTML = `<div class="page guide"><a class="up" href="#/map/${l.room.id}">${l.room.id}. ${L(l.room.name)}</a><h1>${L(l.t)}</h1>${bubble(`<p>${md(l.say)}</p>`, { fox: { mood: 'happy', pose: 'wave' } })}<ol class="big-steps">${l.steps.map(s => `<li><h2>${L(s.t)}</h2><p>${md(s.b)}</p></li>`).join('')}</ol><button type="button" class="btn pri" id="gd">${T('guideDone')}</button></div>`;
   $('#gd').onclick = () => finish(l);
@@ -147,19 +162,19 @@ function quiz(rid) {
   const ord = q.opts && order(q.opts, rid + '-' + S.i + '-' + S.tries), isLine = !!q.line, right = isLine ? S.pick === q.line : S.pick !== null && q.opts[S.pick][2], answered = isLine ? right || S.miss >= 2 : S.pick !== null;
   main.innerHTML = `<div class="page quiz ${S.pick === null ? 'ask' : ''}"><a class="up" href="#/map/${r.id}">${r.id}. ${L(r.name)}</a><div class="dots" aria-hidden="true">${r.quiz.map((_, i) => `<i class="${i < S.i ? 'on' : i === S.i ? 'cur' : ''}"></i>`).join('')}</div><p class="sr">${T('qOf', { a: S.i + 1, b: n })}</p><h1 tabindex="-1">${md(q.q)}</h1>${q.code ? codeLines(q.code, isLine && !answered) : ''}
     ${isLine ? '' : `<div class="opts">${ord.map(i => { const o = q.opts[i], s = S.pick === i; return `<button type="button" class="opt ${answered && o[2] ? 'right' : s ? 'wrong' : ''}" data-pick="${i}" ${answered ? 'disabled' : ''}>${typeof o[0] === 'string' ? `<code>${esc(o[0]).replace(/`/g, '')}</code>` : md(o[0])}${answered && o[2] ? '<span>✓</span>' : s ? '<span>✗</span>' : ''}</button>`; }).join('')}</div>`}
-    <div class="after" aria-live="polite">${isLine ? answered ? bubble(`<p>${md(q.reply)}</p>`, { fox: right ? { mood: 'happy', pose: 'wave' } : { pose: 'tilt' } }) : S.miss ? bubble(`<p>${T('thatLine')}</p>`, { fox: { pose: 'tilt' } }) : `<p class="help">${T('tapLine')}</p>` : answered ? bubble(`<p>${md(q.opts[S.pick][1])}</p>`, { fox: right ? { mood: 'happy', pose: 'wave' } : { pose: 'tilt' } }) : ''}${answered ? `<button type="button" class="btn pri" data-go>${T('next')}</button>` : ''}</div></div>`;
+    <div class="after" aria-live="polite">${isLine ? answered ? bubble(`<p>${md(q.reply)}</p>`, { fox: right ? { mood: 'happy', pose: 'wave' } : { pose: 'tilt' } }) : S.miss ? bubble(`<p>${T('thatLine')}</p>`, { fox: { pose: 'tilt' } }) : `<p class="help">${T('tapLine')}</p>` : answered ? bubble(`<p>${md(q.opts[S.pick][1])}</p>`, { fox: right ? { mood: 'happy', pose: 'wave' } : { pose: 'tilt' } }) : ''}${answered && right ? wolfRow(S.wolf) : ''}${answered ? `<button type="button" class="btn pri" data-go>${T('next')}</button>` : ''}</div></div>`;
   main.querySelector('.quiz').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.pick !== undefined) { S.pick = +b.dataset.pick; const hit = q.opts[S.pick][2]; if (hit) S.ok++; quiz(rid); cheer(main.querySelector(`[data-pick="${S.pick}"]`), hit); main.querySelector('[data-go]').focus({ preventScroll: true }); main.querySelector('.after').scrollIntoView({ block: 'nearest' }); }
-    else if (b.dataset.l) { S.pick = +b.dataset.l; if (S.pick === q.line) { if (!S.miss) S.ok++; } else S.miss = (S.miss || 0) + 1; quiz(rid); cheer(main.querySelector('.qcode'), S.pick === q.line); const g = main.querySelector('[data-go]'); if (g) { g.focus({ preventScroll: true }); main.querySelector('.after').scrollIntoView({ block: 'nearest' }); } }
+    if (b.dataset.pick !== undefined) { S.pick = +b.dataset.pick; const hit = q.opts[S.pick][2]; if (hit) { S.ok++; S.wolf = wolfSay('first'); } quiz(rid); cheer(main.querySelector(`[data-pick="${S.pick}"]`), hit); main.querySelector('[data-go]').focus({ preventScroll: true }); main.querySelector('.after').scrollIntoView({ block: 'nearest' }); }
+    else if (b.dataset.l) { S.pick = +b.dataset.l; if (S.pick === q.line) { if (!S.miss) S.ok++; S.wolf = wolfSay(S.miss ? 'again' : 'first'); } else S.miss = (S.miss || 0) + 1; quiz(rid); cheer(main.querySelector('.qcode'), S.pick === q.line); const g = main.querySelector('[data-go]'); if (g) { g.focus({ preventScroll: true }); main.querySelector('.after').scrollIntoView({ block: 'nearest' }); } }
     else if (b.hasAttribute('data-go')) { S.i++; S.pick = null; S.miss = 0; quiz(rid); frameTop(); main.querySelector('h1').focus({ preventScroll: true }); }
   };
 }
 const cheer = (el, ok) => { if (ok) { M.hop(el); M.burst(el, 18); M.hop(main.querySelector('.talk-fox')); } else M.shake(el); };
 function quizEnd(r, n) {
-  const need = n - 1, pass = S.ok >= need; if (S.fresh === undefined) { const b = nStamps(); S.fresh = pass && !store.stamps[r.id]; if (pass) store.stamps[r.id] = 1; store.quiz[r.id] = Math.max(store.quiz[r.id] || 0, S.ok); save(); S.gift = S.fresh && WEARS.find(w => w.need === b + 1); if (S.gift && !store.wear.includes(S.gift.id)) { store.wear.push(S.gift.id); save(); } }
+  const need = n - 1, pass = S.ok >= need; if (S.fresh === undefined) { const b = nStamps(); S.fresh = pass && !store.stamps[r.id]; if (pass) store.stamps[r.id] = 1; store.quiz[r.id] = Math.max(store.quiz[r.id] || 0, S.ok); save(); S.gift = S.fresh && WEARS.find(w => w.need === b + 1); if (S.gift && !store.wear.includes(S.gift.id)) { store.wear.push(S.gift.id); save(); } S.wolf = S.fresh ? nStamps() === ROOMS.length ? { s: wolfText(WOLF.end), mood: 'happy' } : r.id === 7 ? { s: wolfText(WOLF.stamp[6]), mood: 'happy' } : wolfSay('stamp', /afraid of/) : null; }
   const nr = ROOMS[r.id + 1], big = r.id === 7 && pass;
-  main.innerHTML = `<div class="finish ${big ? 'wash' : ''}"><div class="fin-row">${Fox.fox({ mood: pass ? 'happy' : 'open', pose: pass ? 'wave' : 'tilt', wear: store.wear })}${pass ? `<div class="thump">${Art.stamp(r.id, 1)}</div>` : ''}</div><h1 tabindex="-1">${big ? T('bigT') : T(pass ? 'qPassT' : 'qAgainT')}</h1><p>${T('qRight', { a: S.ok, b: n })}. ${big ? T('bigB') : pass ? T('qPassB') : T('qAgainB', { n: need })}</p>${S.gift ? `<p class="gift">${T('newWear', { a: L(S.gift.t) })}</p>` : ''}<div class="row">${pass ? nr ? `<a class="btn pri" href="#/lesson/${nr.lessons[0].id}">${T('nextLesson')}: ${L(nr.lessons[0].t)}</a>` : `<a class="btn pri" href="#/pass">${T('pass')}</a>` : `<button type="button" class="btn pri" id="again">${T('retry')}</button>`}<a class="btn gho" href="#/map/${r.id}">${T('toMap')}</a></div></div>`;
+  main.innerHTML = `<div class="finish ${big ? 'wash' : ''}"><div class="fin-row">${Fox.fox({ mood: pass ? 'happy' : 'open', pose: pass ? 'wave' : 'tilt', wear: store.wear })}${pass ? `<div class="thump">${Art.stamp(r.id, 1)}</div>` : ''}</div><h1 tabindex="-1">${big ? T('bigT') : T(pass ? 'qPassT' : 'qAgainT')}</h1><p>${T('qRight', { a: S.ok, b: n })}. ${big ? T('bigB') : pass ? T('qPassB') : T('qAgainB', { n: need })}</p>${S.gift ? `<p class="gift">${T('newWear', { a: L(S.gift.t) })}</p>` : ''}${wolfRow(S.wolf)}<div class="row">${pass ? nr ? `<a class="btn pri" href="#/lesson/${nr.lessons[0].id}">${T('nextLesson')}: ${L(nr.lessons[0].t)}</a>` : `<a class="btn pri" href="#/pass">${T('pass')}</a>` : `<button type="button" class="btn pri" id="again">${T('retry')}</button>`}<a class="btn gho" href="#/map/${r.id}">${T('toMap')}</a></div></div>`;
   if (!S.shown) { S.shown = 1; const th = main.querySelector('.thump'); M.hop(main.querySelector('.fin-row .fox'));
     if (th) { M.anim(th, [{ transform: 'translateY(-160px) scale(3) rotate(24deg)', opacity: 0 }, { transform: 'translateY(-60px) scale(2.1) rotate(14deg)', opacity: 1, offset: .4, easing: 'cubic-bezier(.7,0,1,.6)' }, { transform: 'scale(.86) rotate(-11deg)', offset: .72 }, { transform: 'rotate(-9deg)' }], { duration: 620, delay: 260 });
       setTimeout(() => { if (!main.contains(th)) return; M.anim(main.querySelector('.finish'), [0, 7, -6, 4, -2, 0].map(y => ({ transform: `translateY(${y}px)` })), { duration: 260 }); M.burst(th, 50); }, M.on() ? 700 : 0); } }
@@ -171,8 +186,8 @@ const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).repla
 const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
 let CC = null;
 function play(arg) {
-  if (!S.play || S.arg !== arg) { let code = App.keep || SAMPLES[0].code; if (arg) { const n = NOTES.find(x => 'n-' + x.id === arg); if (n) code = n.code; else try { code = unb64(arg); } catch (_) { /* a broken link: keep the default */ } } S = { play: new Lab({ code, editable: true }), arg, cl: null, input: '' }; }
-  main.innerHTML = `<div class="page wide playg"><h1>${T('playT')}</h1><p>${T('playB')}</p><div class="samples" role="group" aria-label="${T('samples')}"><span class="lead">${T('samples')}:</span>${SAMPLES.map((s, i) => `<button type="button" class="chip" data-s="${i}">${L(s.t)}</button>`).join('')}<button type="button" class="chip share">${T('share')}</button></div><div class="lab two"></div>
+  if (!S.play || S.arg !== arg) { let code = App.keep || SAMPLES.find(x => !x.cpp).code; if (arg) { const n = NOTES.find(x => 'n-' + x.id === arg); if (n) code = n.code; else try { code = unb64(arg); } catch (_) { /* a broken link: keep the default */ } } S = { play: new Lab({ code, editable: true }), arg, cl: null, input: '' }; }
+  main.innerHTML = `<div class="page wide playg"><h1>${T('playT')}</h1><p>${T('playB')}</p><div class="samples" role="group" aria-label="${T('samples')}"><span class="lead">${T('samples')}:</span>${SAMPLES.map((s, i) => [i, s]).sort((a, b) => !!a[1].cpp - !!b[1].cpp).map(([i, s]) => `<button type="button" class="chip" data-s="${i}">${L(s.t)}</button>`).join('')}<button type="button" class="chip share">${T('share')}</button></div><div class="lab two"></div>
     <section class="clang panel"><h2>${T('clang')}</h2><p>${T('clangB')}</p><label for="cin">${T('clangIn')}</label><textarea id="cin" rows="2" spellcheck="false">${esc(S.input)}</textarea><button type="button" class="btn sec" id="cgo">${T('clang')}</button><div id="cout" aria-live="polite"></div></section></div>`;
   const lab = S.play; lab.onChange = v => { App.keep = v; }; lab.onEnd = b => { App.keep = b.code; if (b.err) addBug(b.err); b.warnings.forEach(addBug); }; lab.mount(main.querySelector('.lab'));
   main.querySelector('.samples').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.s) { lab.reset(SAMPLES[b.dataset.s].code); lab.start0 = lab.code; App.keep = lab.code; } else { const u = location.href.split('#')[0] + '#/play/' + b64(lab.code); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast(T('copied')), () => prompt(T('share'), u)); } };
@@ -184,17 +199,17 @@ function play(arg) {
 function clang(code, input, c, upd) {
   const no = () => { c.busy = 0; c.no = 1; if (CC) { CC.terminate(); CC = null; } upd(); };
   if (location.protocol === 'file:') return no();
-  try { CC = CC || new Worker('js/compile-worker.js', { type: 'module' }); } catch (_) { return no(); }
+  try { CC = CC || new Worker('js/compile-worker.js?v=a1d67f50', { type: 'module' }); } catch (_) { return no(); }
   const id = Math.random(); CC.onerror = no;
   CC.onmessage = e => {
     const m = e.data; if (m.id !== id) return; if (m.progress !== undefined) { c.p = m.progress; return upd(); } if (m.failed) return no(); c.diag = m.diag; c.p = 100;
     if (!m.wasm) { c.busy = 0; return upd(); }
-    const w = new Worker('js/run-worker.js'), dec = new TextDecoder(); c.out = ''; c.ran = 1; const end = () => { clearTimeout(tm); w.terminate(); c.busy = 0; upd(); };
+    const w = new Worker('js/run-worker.js?v=b777223e'), dec = new TextDecoder(); c.out = ''; c.ran = 1; const end = () => { clearTimeout(tm); w.terminate(); c.busy = 0; upd(); };
     const tm = setTimeout(() => { c.stop = 1; end(); }, 3000);
     w.onerror = () => { c.crash = 1; end(); }; w.onmessage = e => { const m = e.data; if (m.out) c.out += dec.decode(m.out, { stream: true }); if (m.flood) { c.stop = 1; } if (m.crash) c.crash = 1; if (m.end) end(); };
     w.postMessage({ wasm: m.wasm, input });
   };
-  CC.postMessage({ id, code });
+  CC.postMessage({ id, code, cpp: CFox.isCpp(code) });
 }
 
 /* ---------------------------------------------------------------- notes, errors, pass */
@@ -207,8 +222,8 @@ function note(n) {
   if (!n) return lost(); const r = ROOMS[n.room], ch = n.kind === 'challenge';
   main.innerHTML = `<div class="page ${ch ? 'wide' : ''} post"><a class="up" href="#/notes">${T('backNotes')}</a><span class="tag">${T(n.kind)}${n.size ? ': ' + T(n.size) : ''}</span><h1>${md(n.t)}</h1>${n.body.map((b, i) => ch && !i ? bubble(`<p>${md(b)}</p>`, { fox: { pose: 'sit' } }) : `<p>${md(b)}</p>`).join('')}${ch ? `<div class="ch-ctl"><button type="button" class="btn pri" data-check>${T('check')}</button><button type="button" class="btn gho" data-sol>${T('showSol')}</button></div><div class="res"></div><div class="lab two"></div>` : n.code ? `${codeLines(n.code)}<a class="btn sec" href="#/play/n-${n.id}">${T('tryCode')}</a>` : ''}<p class="rel"><a href="#/map/${r.id}">${T('related', { n: r.id, a: L(r.name) })}</a></p></div>`;
   if (!ch) return; if (S.note !== n.id) S = { note: n.id, lab: new Lab({ code: n.code, editable: true }) };
-  const lab = S.lab, res = main.querySelector('.res'), show = () => { res.innerHTML = S.res ? S.res.ok ? `<div class="result good"><p>${T('yay')}</p></div>` : result(S.res) : ''; }; lab.onEnd = b => { if (b.err) addBug(b.err); b.warnings.forEach(addBug); }; lab.onChange = () => { S.res = null; show(); }; lab.mount(main.querySelector('.lab')); show();
-  main.querySelector('.ch-ctl').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-sol')) { S.res = null; lab.reset(n.sol); return show(); } S.res = { ok: 1 }; for (const t of n.tests) { const x = CFox.runAll(lab.code, t.in); if (x.err) { S.res = null; lab.runWith(t.in); break; } if (norm(x.out) !== norm(t.out)) { S.res = { t, out: x.out }; break; } } if (S.res && S.res.ok) { store.solved[n.id] = 1; save(); M.burst(b, 40); } show(); };
+  const lab = S.lab, res = main.querySelector('.res'), show = () => { res.innerHTML = S.res ? S.res.ok ? `<div class="result good"><p>${T('yay')}</p></div>${wolfRow(S.wolf)}` : result(S.res) : ''; }; lab.onEnd = b => { if (b.err) addBug(b.err); b.warnings.forEach(addBug); }; lab.onChange = () => { S.res = null; show(); }; lab.mount(main.querySelector('.lab')); show();
+  main.querySelector('.ch-ctl').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-sol')) { S.sol = 1; S.res = null; lab.reset(n.sol); return show(); } S.res = { ok: 1 }; for (const t of n.tests) { const x = CFox.runAll(lab.code, t.in); if (x.err) { S.res = null; lab.runWith(t.in); break; } if (norm(x.out) !== norm(t.out)) { S.res = { t, out: x.out }; break; } } if (S.res && S.res.ok) { store.solved[n.id] = 1; save(); S.wolf = S.wolf || wolfSay(S.sol ? 'peek' : 'made'); M.burst(b, 40); } show(); };
 }
 function errors(id) {
   S.find = S.find || ''; const M = window.CLANG_MSG || {}, card = e => `<details class="err" id="e-${e.id}" ${e.id === id ? 'open' : ''}><summary><h2>${md(e.t)}</h2><code>${esc(shortMsg(M[e.id]))}</code></summary><div class="err-in"><div><h3>${T('errClang')}</h3>${M[e.id] ? `<pre class="diag">${esc(M[e.id])}</pre>` : `<p>${T('errQuiet')}</p>`}<h3>${T('errMeans')}</h3><p>${plainErr(e.id)}</p></div><div><h3>${T('errBad')}</h3>${codeLines(e.code)}</div><div><h3>${T('errGood')}</h3>${codeLines(e.fixed)}</div></div></details>`;
@@ -230,6 +245,7 @@ function pass() {
   const st = nStamps(), lit = Object.keys(store.done).length, bugs = Object.keys(store.bugs).filter(b => ERRS[b]);
   main.innerHTML = `<div class="page wide pass"><h1 class="sr">${T('passT')}</h1><section class="ticket"><div class="tk-l"><h2>${T('passT')}</h2><dl><div><dt>${T('passFrom')}</dt><dd>${T('zero')}</dd></div><div><dt>${T('passTo')}</dt><dd>${T('pointersW')}</dd></div><div><dt>${T('guide')}</dt><dd>Amper</dd></div></dl><label>${T('nameL')}<input id="nm" maxlength="24" value="${esc(store.name)}" placeholder="${T('nameP')}"></label><div class="nums"><p><b>${lit}</b>/${LESSONS.length} ${T('lights')}</p><p><b>${st}</b>/${ROOMS.length} ${T('stamps')}</p><p><b>${bugs.length}</b> ${T('bugs')}</p></div></div><div class="tk-r">${Fox.fox({ mood: 'happy', wear: store.wear })}</div></section>
     <section><h2>${T('stamps')}</h2><ul class="stamps">${ROOMS.map(r => `<li><a href="#/quiz/${r.id}">${Art.stamp(r.id, store.stamps[r.id])}<span>${L(r.name)}</span></a></li>`).join('')}</ul></section>
+    ${ROOMS.some(hasGift) ? `<section><h2>${esc(WOLF.shelfT)}</h2><p>${esc(WOLF.shelfB)} ${WOLF.shelfN.replace('{n}', ROOMS.filter(hasGift).length).replace('{m}', ROOMS.length)}.</p><ul class="shelf">${ROOMS.filter(hasGift).map(r => `<li>${Wolf.gift(r.id)}<b>${esc(WOLF.gifts[r.id].t.replace(/^(an?|some) /, '').replace(/^./, c => c.toUpperCase()))}</b><span>“${esc(wolfText(WOLF.gifts[r.id].b))}”</span></li>`).join('')}</ul></section>` : ''}
     <section><h2>${T('wardT')}</h2><p>${T('wardB')}</p><div class="ward">${WEARS.map(w => { const ok = st >= w.need, on = store.wear.includes(w.id); return `<button type="button" data-w="${w.id}" ${ok ? '' : 'disabled'} aria-pressed="${on}">${Fox.face('open', [w.id])}<b>${L(w.t)}</b>${ok ? '' : `<small>${w.need === 1 ? T('needS1') : T('needS', { n: w.need })}</small>`}</button>`; }).join('')}</div></section>
     <section><h2>${T('jarT')}</h2><p>${T('jarB')}</p>${bugs.length ? `<div class="jar-box" aria-hidden="true"><div class="glass">${bugs.map((b, i) => `<button type="button" tabindex="-1" class="crawl" data-bug="${i}">${bugSvg(i)}</button>`).join('')}</div></div><ul class="jar">${bugs.map((b, i) => `<li data-bugline="${i}">${bugSvg(i)}<p>${errText({ code: b, a: '…', b: '…' })}</p><b>×${store.bugs[b]}</b></li>`).join('')}</ul>` : `<p class="hint">${T('jarEmpty')}</p>`}</section>
     <section class="set"><h2>${T('setT')}</h2>${['quiet', 'still', 'big'].map(k => `<label class="sw"><input type="checkbox" data-set="${k}" ${(k === 'still' ? M.calm() : store[k]) ? 'checked' : ''}><i></i>${T(k === 'still' ? 'calm' : k)}</label>`).join('')}<p class="small">${T('saved')}</p><div id="wp">${S.wipe ? `<p>${T('wipeQ')}</p><button type="button" class="btn sec" data-wipe="y">${T('wipeY')}</button> <button type="button" class="btn pri" data-wipe="n">${T('wipeN')}</button>` : `<button type="button" class="btn gho" data-wipe="a">${T('wipe')}</button>`}</div></section></div>`;
@@ -245,8 +261,8 @@ function lost() { main.innerHTML = `<div class="finish">${Fox.fox({ pose: 'tilt'
 /* ---------------------------------------------------------------- routes */
 const frameTop = () => scrollTo(0, 0);
 function render() {
-  const [, p = '', a] = route.split('/'); frame();
-  ({ '': home, map: home, lesson: () => lesson(a), quiz: () => quiz(+a), play: () => play(a), notes: () => notes(a), errors: () => errors(a), pass }[p] || lost)();
+  const [, p = '', a, ...more] = route.split('/'); frame();
+  ({ '': home, map: home, lesson: () => lesson(a), quiz: () => quiz(+a), play: () => play(a), notes: () => notes(a), errors: () => errors(a), pass, exam: () => Exam.page([a, ...more]) }[p] || lost)();
 }
 function nav() {
   const before = route; route = location.hash.replace(/^#/, '') || '/'; if (location.hash === '#main') { route = before; main.focus(); return; }
@@ -254,5 +270,6 @@ function nav() {
     if (el) el.scrollIntoView({ block: 'center' }); else if (!/^\/errors\/./.test(route)) frameTop(); if (before) main.focus({ preventScroll: true }); };
   if (before && before.split('/')[1] !== route.split('/')[1]) M.turn(go); else go();
 }
+Object.assign(App, { bubble, wolfText, wolfRow, wolfSay, order, result, addBug, lost });
 addEventListener('hashchange', nav); nav();
 })();

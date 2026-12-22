@@ -154,6 +154,21 @@ int main(void)
 ];
 
 window.SAMPLES = [
+  { id: 'cpp', cpp: true, t: ['C++', 'C++'], code: c`#include <iostream>
+using namespace std;
+
+int main()
+{
+    int digits = 0;
+    int n = 2027;
+
+    while (n > 0) {
+        n = n / 10;
+        digits++;
+    }
+    cout << "Digits: " << digits << endl;
+    return 0;
+}` },
   { id: 'hello', t: ['Hello', ''], code: c`#include <stdio.h>
 
 int main(void)

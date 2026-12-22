@@ -9,17 +9,17 @@ function paint(code) {
   return code.replace(/(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(^[ \t]*#[^\n]*)|([A-Za-z_]\w*)|(\b\d[\w.]*)|([&<>])|([^])/gm, (m, com, str, pre, id, num, sp, any) => {
     const w = (c, s) => `<i class="${c}">${esc(s)}</i>`;
     if (com) return w('k-com', com); if (str) return w('k-str', str); if (pre) return w('k-pre', pre); if (num) return w('k-num', num);
-    if (id) return TYPES.test(id) ? w('k-type', id) : /^(if|else|while|for|do|return|break|continue|switch|case|default|sizeof|typedef|NULL)$/.test(id) ? w('k-key', id) : esc(id);
+    if (id) return TYPES.test(id) ? w('k-type', id) : /^(if|else|while|for|do|return|break|continue|switch|case|default|sizeof|typedef|NULL|using|namespace|true|false)$/.test(id) ? w('k-key', id) : esc(id);
     return esc(sp || any);
   });
 }
 
 class Lab {
-  constructor(o) { Object.assign(this, { code: o.code, start0: o.code, editable: !!o.editable, notes: o.notes || null, onEnd: o.onEnd, onChange: o.onChange, onStep: o.onStep, count: 0, inputs: [], log: [], vm: null, state: 'idle', err: null, warnings: [], mode: null, look: null, tail: false, files: null }); }
+  constructor(o) { Object.assign(this, { code: o.code, start0: o.code, editable: !!o.editable, notes: o.notes || null, cpp: !!o.cpp, onEnd: o.onEnd, onChange: o.onChange, onStep: o.onStep, count: 0, inputs: [], log: [], vm: null, state: 'idle', err: null, warnings: [], mode: null, look: null, tail: false, files: null }); }
   /* ---- program ---- */
   boot() {
     this.count = 0; this.log = []; this.err = null; this.state = 'ready'; this.look = null; this.snap = null; this.warnings = [];
-    try { this.vm = new VM(this.code); } catch (e) { if (!(e instanceof CErr)) throw e; this.vm = null; this.fail(e); return false; }
+    try { this.vm = new VM(this.code, { cpp: this.cpp }); } catch (e) { if (!(e instanceof CErr)) throw e; this.vm = null; this.fail(e); return false; }
     this.warnings = this.vm.warnings; return true;
   }
   fail(e) { this.err = e; this.state = 'error'; if (this.vm) this.snap = this.vm.snapshot(); }
@@ -161,7 +161,7 @@ function hillHTML(s, touched) {
     if (c.kind === 'struct') return `<div class="group fam" data-addr="${c.addr}">${c.items.map(x => `<div class="named"><span class="nm">${esc(x.name)}</span>${cell(x, name + '.' + x.name)}</div>`).join('')}</div>`;
     return tile(c, name);
   };
-  const v = c => `<div data-k="${fr + c.name + c.addr}" class="named ${c.kind === 'arr' || c.kind === 'struct' ? 'wide' : ''}"><span class="nm">${esc(c.name)} <em>${esc(c.ty)}</em></span>${cell(c, c.name)}</div>`;
+  const v = c => `<div data-k="${fr + c.name + c.addr}" class="named ${c.kind === 'arr' || c.kind === 'struct' ? 'wide' : ''}"><span class="nm">${esc(c.name)} <em>${c.stat ? 'static ' : ''}${esc(c.ty)}${c.ref ? ' &amp;' : ''}</em></span>${cell(c, c.name)}${c.ref ? '<small class="twin">second name, same den</small>' : ''}</div>`;
   const last = s.frames.length - 1;
   let h = s.frames.map((f, i) => { fr = i + (f.fn || 'g') + '-'; return `<div class="burrow ${i === last ? 'cur' : ''}" data-k="${fr}" style="--d:${Math.min(i, 4)}"><h4>${f.fn ? `<code>${esc(f.fn)}</code> <span>${f.fn === 'main' ? '' : T('tunnel')}</span>` : T('globals')}</h4><div class="vars">${f.vars.map(v).join('') || `<p class="empty">${T('empty')}</p>`}</div></div>`; }).join(''); fr = 'h-';
   const hp = s.heap.filter(x => x.live || s.heap.length < 6);
@@ -185,6 +185,6 @@ function drawArrows(el, seen = new Set()) {
   });
   seen.clear(); now.forEach(x => seen.add(x)); svg.innerHTML = h;
 }
-function errText(e) { const t = ERRS[e.code] || ERRS.unexpected; return md(t).replace(/\{a\}/g, esc(e.a === undefined ? '' : e.a)).replace(/\{b\}/g, esc(e.b === undefined ? '' : e.b)); }
+function errText(e) { let t = L(ERRS[e.code] || ERRS.unexpected); if (e.cpp) t = t.replace(/\bC\b(?!\+)/g, 'C++').replace('int main(void)', 'int main()').replace(/<stdio\.h>/, '<iostream>').replace('`stdio.h`', '`iostream`'); if (e.cpp && e.code === 'no_include') e = { a: e.a, b: CFox.cppName(e.b) }; return md(t).replace(/\{a\}/g, esc(e.a === undefined ? '' : e.a)).replace(/\{b\}/g, esc(e.b === undefined ? '' : e.b)); }
 Object.assign(window, { Lab, paint, esc, hillHTML, drawArrows, errText });
 })();
