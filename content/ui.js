@@ -50,6 +50,6 @@ window.UI = {
   globals: ['On top of the hill', ''], heap: ['Borrowed dens', ''], freed: ['given back', ''], unknown: ['{n} bytes, no note yet', ''], tunnel: ['tunnel', ''], empty: ['empty', ''],
   leaksEnd: ['{n} bytes were never given back.', ''], leads: ['leads to', ''], nowhere: ['leads nowhere', ''], holds: ['holds', ''],
   about: ['The lessons were written with AI and tested with a real compiler. No teacher has reviewed them yet.', ''],
-  notFound: ['This tunnel leads nowhere.', ''], guideDone: ['I did it', ''], editorHelp: ['Code editor. Press Escape, then Tab to leave.', ''], keys: ['Symbols', ''], menu: ['Main menu', ''], langL: ['Language', ''], tail: ['Good night, {a}', ''], friend: ['friend', '']
+  notFound: ['This tunnel leads nowhere.', ''], guideDone: ['I did it', ''], editorHelp: ['Code editor. Press Escape, then Tab to leave.', ''], keys: ['Symbols', ''], menu: ['Main menu', ''], langL: ['Language', ''], tail: ['Good night, {a}', ''], friend: ['Namu', '']
 };
 })();
