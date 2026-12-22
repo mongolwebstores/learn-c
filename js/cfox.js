@@ -14,7 +14,7 @@ const T = {
   void: { k: 'void', size: 1 }, char: { k: 'char', size: 1 }, int: { k: 'int', size: 4 },
   long: { k: 'long', size: 8 }, size_t: { k: 'size_t', size: 8 },
   float: { k: 'float', size: 4 }, double: { k: 'double', size: 8 }, file: { k: 'file', size: 8 },
-  bool: { k: 'bool', size: 1 }, ostream: { k: 'ostream', size: 1 }, istream: { k: 'istream', size: 1 }, manip: { k: 'manip', size: 1 }
+  bool: { k: 'bool', size: 1 }, ostream: { k: 'ostream', size: 1 }, istream: { k: 'istream', size: 1 }, manip: { k: 'manip', size: 1 }, ofstream: { k: 'ofstream', size: 8 }, ifstream: { k: 'ifstream', size: 8 }
 };
 const ptr = to => ({ k: 'ptr', to, size: 8 });
 const arr = (of, n) => ({ k: 'arr', of, n, size: n == null ? 0 : of.size * n });
@@ -131,10 +131,11 @@ const LIB = {
   sqrt: ['math.h', 1], pow: ['math.h', 2], fabs: ['math.h', 1], floor: ['math.h', 1], ceil: ['math.h', 1],
   toupper: ['ctype.h', 1], tolower: ['ctype.h', 1], isalpha: ['ctype.h', 1], isdigit: ['ctype.h', 1], isspace: ['ctype.h', 1], isupper: ['ctype.h', 1], islower: ['ctype.h', 1],
   setw: ['iomanip', 1], setprecision: ['iomanip', 1], setfill: ['iomanip', 1],
+  'file.close': ['fstream', 1], 'file.is_open': ['fstream', 1], 'file.getline': ['fstream', 3],
   'cin.getline': ['iostream', 2], 'cin.get': ['iostream', 0], 'cin.ignore': ['iostream', 0]
 };
 /* C++ names for the same toolboxes, and the words that live in std */
-const CPPH = { iostream: 'iostream', iomanip: 'iomanip', string: 'string', cstdio: 'stdio.h', cstdlib: 'stdlib.h', cstring: 'string.h', cmath: 'math.h', cctype: 'ctype.h', ctime: 'time.h', climits: 'limits.h' };
+const CPPH = { iostream: 'iostream', iomanip: 'iomanip', fstream: 'fstream', string: 'string', cstdio: 'stdio.h', cstdlib: 'stdlib.h', cstring: 'string.h', cmath: 'math.h', cctype: 'ctype.h', ctime: 'time.h', climits: 'limits.h' };
 const cppName = h => Object.keys(CPPH).find(k => CPPH[k] === h) || h;
 const STD = new Set(['cout', 'cin', 'endl', 'fixed', 'left', 'right', 'hex', 'oct', 'dec', 'boolalpha', 'noboolalpha']);
 const HEADERS = new Set(['stdio.h', 'stdlib.h', 'string.h', 'math.h', 'ctype.h', 'time.h', 'stdbool.h', 'stddef.h', 'limits.h']);
@@ -143,13 +144,15 @@ const HEADERS = new Set(['stdio.h', 'stdlib.h', 'string.h', 'math.h', 'ctype.h',
 const BIN = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
 const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=']);
 
-const isCpp = src => /^[ \t]*#[ \t]*include[ \t]*<(iostream(\.h)?|iomanip(\.h)?|string|c(stdio|stdlib|string|math|ctype|time|limits))>/m.test(src) || /\busing\s+namespace\b/.test(src);
+/* C++ unless the program itself says it is C, with a C header and nothing from C++ */
+const isCpp = src => /^[ \t]*#[ \t]*include[ \t]*<(iostream|iomanip|fstream|string|c(stdio|stdlib|string|math|ctype|time|limits))(\.h)?>/m.test(src.replace(/<string\.h>/g, '')) || /\busing\s+namespace\b/.test(src) || !/^[ \t]*#[ \t]*include[ \t]*<\w+\.h>/m.test(src);
 
 function parse(src, cpp = isCpp(src)) {
   const { toks, inc } = lex(src, cpp);
   let p = 0;
   const structs = new Map(), consts = new Map(), cvals = new Map(), warnings = [];
   const typedefs = [new Map([['size_t', T.size_t], ['FILE', T.file]])];
+  if (cpp && inc.has('fstream')) { typedefs[0].set('ofstream', T.ofstream); typedefs[0].set('ifstream', T.ifstream); }
   if (cpp) { typedefs[0].set('bool', T.bool); consts.set('true', 1); consts.set('false', 0); }
   else if (inc.has('stdbool.h')) { typedefs[0].set('bool', T.int); consts.set('true', 1); consts.set('false', 0); }
   if (inc.has('limits.h')) { consts.set('INT_MAX', 2147483647); consts.set('INT_MIN', -2147483648); }
@@ -201,6 +204,7 @@ function parse(src, cpp = isCpp(src)) {
     let s = structs.get(name);
     if (!s) { s = { k: 'struct', name, fields: null, size: 0, align: 1 }; structs.set(name, s); }
     if (eat('{')) {
+      if (cpp) { s.alias = name; typedefs[typedefs.length - 1].set(name, s); }
       const fields = []; let off = 0, al = 1;
       while (!is('}')) {
         if (cur().t === 'eof') need('}');
@@ -213,7 +217,6 @@ function parse(src, cpp = isCpp(src)) {
         need(';');
       }
       need('}'); s.fields = fields; s.align = al; s.size = up(off, al);
-      if (cpp) { s.alias = name; typedefs[typedefs.length - 1].set(name, s); }
     }
     return s;
   }
@@ -328,8 +331,9 @@ function parse(src, cpp = isCpp(src)) {
       else if (is('++') || is('--')) e = { k: 'inc', op: toks[p++].v, e, pre: false, line };
       else if (is('(')) {
         if (cpp && e.k === 'mem' && e.e.k === 'id' && e.e.name === 'cin' && LIB['cin.' + e.name]) e = { k: 'id', name: 'cin.' + e.name, std: e.e.std };
+        let self = null; if (cpp && e.k === 'mem' && e.e.k === 'id' && LIB['file.' + e.name]) { self = e.e; e = { k: 'id', name: 'file.' + e.name }; }
         if (e.k !== 'id') throw new CErr('unsupported', line, cpp && e.k === 'mem' ? '.' + e.name + '()' : 'function pointer');
-        p++; const args = []; if (!is(')')) do { args.push(assign()); } while (eat(','));
+        p++; const args = self ? [self] : []; if (!is(')')) do { args.push(assign()); } while (eat(','));
         need(')'); e = { k: 'call', name: e.name, args, line, std: e.std };
       } else break;
     }
@@ -344,7 +348,12 @@ function parse(src, cpp = isCpp(src)) {
       if (eat('::')) return { k: 'id', name: ident(), global: true, line: t.line };
       if (t.t === 'id' && t.v === 'static_cast' && peek().v === '<') { p += 2; const b = baseType(), d = declarator(b.ty, true); need('>'); need('('); const e = expr(); need(')'); return { k: 'cast', ty: d.ty, e, line: t.line }; }
       if (peek().v === '(' && (t.t === 'kw' && /^(int|char|double|float|long)$/.test(t.v) || t.t === 'id' && t.v === 'bool')) { const b = baseType(); need('('); const e = expr(); need(')'); return { k: 'cast', ty: b.ty, e, line: t.line }; }
-      if (t.t === 'id' && /^(new|delete|class|string|vector|try|throw)$/.test(t.v) && !/^[=;,)[]/.test(peek().v)) throw new CErr('unsupported', t.line, t.v);
+      if (t.t === 'id' && t.v === 'new' && isType(peek())) {
+        p++; let ty = baseType().ty, i = null, e = null; while (eat('*')) ty = ptr(ty); if (ty.k === 'struct' && !ty.fields) throw new CErr('struct_unknown', t.line, ty.name);
+        if (eat('[')) { i = expr(); need(']'); } else if (eat('(')) { if (!is(')')) e = expr(); need(')'); } return { k: 'new', ty, i, e, line: t.line };
+      }
+      if (t.t === 'id' && t.v === 'delete') { p++; const many = !!eat('['); if (many) need(']'); return { k: 'del', many, e: unary(), line: t.line }; }
+      if (t.t === 'id' && /^(new|class|string|vector|try|throw)$/.test(t.v) && !/^[=;,)[]/.test(peek().v)) throw new CErr('unsupported', t.line, t.v);
     }
     if (t.t === 'id') { p++; return { k: 'id', name: t.v, line: t.line }; }
     if (eat('(')) { const e = expr(); need(')'); return e; }
@@ -380,6 +389,7 @@ function parse(src, cpp = isCpp(src)) {
     if (is('typedef')) { typedefDecl(); return { k: 'empty', line }; }
     if (cpp && t.t === 'id' && t.v === 'using') { using(); return { k: 'empty', line }; }
     if (cpp && t.t === 'id' && t.v === 'string' && peek().t === 'id') throw new CErr('unsupported', line, 'string');
+    if (cpp && t.t === 'id' && /^[io]fstream$/.test(t.v) && !inc.has('fstream')) throw new CErr('no_include', line, t.v, 'fstream');
     if (isType() && !(cpp && peek().v === '(')) {
       const base = baseType();
       if (eat(';')) return { k: 'empty', line };
@@ -454,7 +464,7 @@ function parse(src, cpp = isCpp(src)) {
 function check(prog) {
   const known = new Set(), scopes = [new Map()], cpp = prog.cpp, met = n => (prog.sets.get(n) || []).filter(f => known.has(f)), least = f => f.params.filter(q => !q.def).length;
   const inStd = e => { if (!prog.inc.has(LIB[e.name] ? LIB[e.name][0] : 'iostream')) throw new CErr('no_include', e.line, e.name, LIB[e.name] ? LIB[e.name][0] : 'iostream'); if (!prog.using && !e.std) throw new CErr('no_using', e.line, e.name.replace(/\..*/, '')); };
-  const find = n => scopes.some(s => s.has(n)) || prog.consts.has(n) || n === 'NULL' || n === 'stdin' || n === 'stdout' || n === 'EOF';
+  const find = n => scopes.some(s => s.has(n)) || prog.consts.has(n) || n === 'NULL' || cpp && n === 'nullptr' || n === 'stdin' || n === 'stdout' || n === 'EOF';
   const add = (n, line) => { const s = scopes[scopes.length - 1]; if (s.has(n)) throw new CErr('redefined', line, n); s.set(n, 1); };
   const ex = e => {
     if (!e) return;
@@ -619,6 +629,11 @@ class VM {
       if (!global) yield* this.tick(v.line);
       if (v.isStatic) { frame.scopes[frame.scopes.length - 1].set(v.name, this.stat.get(v)); continue; }
       if (v.ref) { frame.scopes[frame.scopes.length - 1].set(v.name, yield* this.bind(v, v.init, v.line)); continue; }
+      if (v.ty === T.ofstream || v.ty === T.ifstream) {
+        const addr = this.alloc(v.ty), n = v.init ? new TextDecoder().decode(new Uint8Array(this.cstr(this.conv(yield* this.ev(v.init), ptr(T.char), v.line).v, v.line))) : null, w = v.ty === T.ofstream; let id = 0; frame.scopes[frame.scopes.length - 1].set(v.name, { name: v.name, ty: v.ty, addr });
+        if (n !== null && (w || this.files[n])) { if (w) this.files[n] = []; id = 60000 + (this.nfile = (this.nfile || 0) + 1) * 8; this.handles.set(id, { data: this.files[n], pos: 0, bad: 0, fmt: { w: 0, p: 6, fixed: false, fill: 32, left: false, base: 10, words: false } }); }
+        this.poke(addr, v.ty, id); continue;
+      }
       const addr = this.alloc(v.ty), slot = { name: v.name, ty: v.ty, addr, isConst: v.isConst };
       frame.scopes[frame.scopes.length - 1].set(v.name, slot);
       let val = null; const isStr = v.init && v.init.k === 'str' && v.ty.k === 'arr';
@@ -662,7 +677,7 @@ class VM {
     this.frames.pop(); this.sp = base; this.line = line || this.line;
     return ret || (fn.name === 'main' ? { ty: T.int, v: 0 } : { ty: fn.ret.k === 'void' ? T.void : { k: 'noret', name: fn.name }, v: 0 });
   }
-  truth(x, line) { if (x.ty.k === 'void' || x.ty.k === 'struct') throw new CErr('void_value', line); return x.v !== 0; }
+  truth(x, line) { if (x.ty === T.ofstream || x.ty === T.ifstream) { const f = this.handles.get(x.v); return !!f && !f.bad; } if (x.ty.k === 'void' || x.ty.k === 'struct') throw new CErr('void_value', line); return x.v !== 0; }
 
   * st(s, f) {
     switch (s.k) {
@@ -708,7 +723,7 @@ class VM {
   sty(e) {
     const flag = this.cpp ? T.bool : T.int, small = t => t && (t === T.char || t === T.bool) ? T.int : t, both = (a, b) => a && b && isNum(a) && isNum(b) ? usual(a, b) : null;
     switch (e.k) {
-      case 'num': case 'cast': return e.ty; case 'str': return ptr(T.char); case 'sizeof': return T.size_t;
+      case 'num': case 'cast': return e.ty; case 'new': return ptr(e.ty); case 'str': return ptr(T.char); case 'sizeof': return T.size_t;
       case 'id': if (!this.find(e.name, e.global) && this.prog.consts.has(e.name)) return /^(true|false)$/.test(e.name) ? flag : T.int; /* falls through */
       case 'idx': case 'mem': case 'deref': return this.typeOf(e) || null;
       case 'logic': return flag; case 'un': return e.op === '!' ? flag : small(this.sty(e.e));
@@ -803,7 +818,7 @@ class VM {
         if (e.global) throw new CErr('undeclared', e.line, e.name);
         if (this.cpp && STD.has(e.name)) return e.name === 'cout' ? { ty: T.ostream, v: 1 } : e.name === 'cin' ? { ty: T.istream, v: +!this.bad } : { ty: T.manip, v: e.name };
         if (this.prog.consts.has(e.name)) return { ty: this.cpp && /^(true|false)$/.test(e.name) ? T.bool : T.int, v: this.prog.consts.get(e.name) };
-        if (e.name === 'NULL') return { ty: ptr(T.void), v: 0 }; if (e.name === 'EOF') return { ty: T.int, v: -1 };
+        if (e.name === 'NULL' || e.name === 'nullptr') return { ty: ptr(T.void), v: 0 }; if (e.name === 'EOF') return { ty: T.int, v: -1 };
         return { ty: ptr(T.file), v: e.name === 'stdin' ? 1 : 2 };
       }
       case 'deref': case 'idx': case 'mem': { const l = yield* this.lv(e); return this.load(l.addr, l.ty, e.line); }
@@ -811,7 +826,7 @@ class VM {
       case 'comma': yield* this.ev(e.a); return yield* this.ev(e.b);
       case 'cond': { const t = this.sty(e), x = this.truth(yield* this.ev(e.c), e.line) ? yield* this.ev(e.a) : yield* this.ev(e.b); return t && isNum(t) && isNum(x.ty) ? this.conv(x, t, e.line) : x; }
       case 'logic': { const a = this.truth(yield* this.ev(e.a), e.line); const B = this.cpp ? T.bool : T.int; if (e.op === '&&' ? !a : a) return { ty: B, v: +a }; return { ty: B, v: +this.truth(yield* this.ev(e.b), e.line) }; }
-      case 'bin': { const a = yield* this.ev(e.a); if (a.ty === T.ostream || a.ty === T.istream) return yield* this.stream(e, a);
+      case 'bin': { const a = yield* this.ev(e.a); if (a.ty === T.ostream || a.ty === T.istream) return yield* this.stream(e, a); if (a.ty === T.ofstream || a.ty === T.ifstream) return yield* this.fileStream(e, a);
         const b = yield* this.ev(e.b); return this.arith(e.op, a, b, e.line); }
       case 'un': {
         const x = yield* this.ev(e.e); if (e.op === '!') return { ty: this.cpp ? T.bool : T.int, v: +!this.truth(x, e.line) };
@@ -820,6 +835,14 @@ class VM {
         return e.op === '+' ? y : y.ty === T.int ? this.int(-y.v, e.line) : { ty: y.ty, v: -y.v };
       }
       case 'cast': return this.conv(yield* this.ev(e.e), e.ty, e.line, true);
+      case 'new': {
+        let n = 1; if (e.i) { const x = yield* this.ev(e.i); if (!isInt(x.ty)) throw new CErr('index_type', e.line); n = x.v; } const x = e.e ? yield* this.ev(e.e) : null, at = this.newBlock(n * e.ty.size, e.line);
+        if (!at) throw new CErr('no_room', e.line); const h = this.heap[this.heap.length - 1]; h.many = !!e.i; h.ty = e.ty; if (x) this.store(at, e.ty, x, e.line, 'init'); return { ty: ptr(e.ty), v: at };
+      }
+      case 'del': {
+        const x = yield* this.ev(e.e); if (x.ty.k !== 'ptr') throw new CErr('not_pointer', e.line); if (!x.v) return { ty: T.void, v: 0 }; const h = this.heap.find(h => h.addr === x.v);
+        if (!h) throw new CErr('bad_free', e.line); if (!h.live) throw new CErr('double_free', e.line); if (!!h.many !== e.many) throw new CErr('delete_form', e.line, h.many ? 'delete[]' : 'delete', h.many ? 'new ...[ ]' : 'new'); h.live = false; return { ty: T.void, v: 0 };
+      }
       case 'sizeof': { if (e.ty) return { ty: T.size_t, v: e.ty.size }; if (e.e.k === 'str') return { ty: T.size_t, v: e.e.v.length + 1 }; let t = this.typeOf(e.e) || this.cpp && this.sty(e.e); if (!t) t = (yield* this.ev(e.e)).ty; return { ty: T.size_t, v: t.size }; }
       case 'inc': { const l = yield* this.lv(e.e); if (l.isConst) throw new CErr('const_write', e.line, l.name); const o = this.load(l.addr, l.ty, e.line); const n = this.store(l.addr, l.ty, this.arith(e.op[0], o, { ty: T.int, v: 1 }, e.line), e.line); return e.pre ? n : o; }
       case 'assign': {
@@ -843,6 +866,12 @@ class VM {
     throw new CErr('unsupported', e.line, e.k);
   }
 
+  /* the same arrows, with a file on the other side: for a moment the file takes the place of the screen or the keyboard */
+  * fileStream(e, a) {
+    const f = this.handles.get(a.v), keep = [this.outBytes, this.fmt, this.stdin, this.eof, this.bad, this.mark], out = a.ty === T.ofstream; if (e.op !== '<<' && e.op !== '>>') throw new CErr('cout_paren', e.line, e.op); if (out !== (e.op === '<<')) throw new CErr('arrows', e.line);
+    const x = out ? yield* this.ev(e.b) : null; if (out) { if (f) { this.outBytes = f.data; this.fmt = f.fmt; } else this.outBytes = []; } else { this.stdin = f ? f.data.slice(f.pos) : []; this.eof = true; this.bad = f ? f.bad : 1; }
+    try { if (out) this.show(x, e.line); else { const had = this.stdin.length; yield* this.stream(e, { ty: T.istream, v: 1 }); if (f) { f.pos += had - this.stdin.length; f.bad = this.bad; } } } finally { [this.outBytes, this.fmt, this.stdin, this.eof, this.bad, this.mark] = keep; } return a;
+  }
   /* cout << and cin >> */
   * stream(e, a) {
     const out = a.ty === T.ostream; if (e.op !== '<<' && e.op !== '>>') throw new CErr('cout_paren', e.line, e.op);
@@ -971,6 +1000,13 @@ class VM {
       case 'strncpy': { const x = this.cstr(S(1), line), n = num(2); for (let i = 0; i < n; i++) this.store(S(0) + i, T.char, I(i < x.length ? x[i] : 0), line); return a[0]; }
       case 'strncat': put(S(0) + this.cstr(S(0), line).length, this.cstr(S(1), line).slice(0, num(2))); return a[0];
       case 'setw': case 'setprecision': case 'setfill': return { ty: T.manip, v: [name, num(0)] };
+      case 'file.close': this.handles.delete(a[0].v); return { ty: T.void, v: 0 };
+      case 'file.is_open': return { ty: T.bool, v: +this.handles.has(a[0].v) };
+      case 'file.getline': {
+        const f = this.handles.get(a[0].v), max = num(2), o = []; let c = -1; if (!f || f.bad) { put(S(1), []); return { ty: T.istream, v: 0 }; }
+        while (true) { c = f.pos < f.data.length ? f.data[f.pos++] : -1; if (c < 0 || c === 10) break; if (o.length === max - 1) { f.pos--; f.bad = 1; break; } o.push(c); }
+        if (c < 0 && !o.length) f.bad = 1; put(S(1), o); return { ty: T.istream, v: +!f.bad };
+      }
       case 'cin.get': { const c = yield* this.getc(); if (c < 0) this.bad = 1; return I(c); }
       case 'cin.ignore': { const n = a.length ? num(0) : 1, end = a.length > 1 ? num(1) : -9; for (let i = 0; i < n; i++) { const c = yield* this.getc(); if (c < 0 || c === end) break; } return { ty: T.istream, v: +!this.bad }; }
       case 'cin.getline': {
@@ -1007,7 +1043,7 @@ class VM {
       if (ty.k === 'arr') { const items = []; for (let i = 0; i < ty.n; i++) items.push(cell(addr + i * ty.of.size, ty.of)); return { addr, size: ty.size, ty: tname(ty), kind: 'arr', of: ty.of.k, items }; }
       if (ty.k === 'struct') return { addr, size: ty.size, ty: tname(ty), kind: 'struct', items: ty.fields.map(f => Object.assign(cell(addr + f.off, f.ty), { name: f.name })) };
       let init = true; for (let i = 0; i < ty.size; i++) if (!this.ini[addr + i]) init = false;
-      const v = init ? this.raw(addr, ty) : null; let text = '?';
+      const v = init ? this.raw(addr, ty) : null; let text = '?'; if (/fstream$/.test(ty.k)) return { addr, size: ty.size, ty: ty.k, kind: 'file', v, text: this.handles.has(v) ? 'open' : 'closed', init };
       if (init) text = ty.k === 'bool' ? v ? 'true' : 'false' : ty.k === 'char' ? (v === 0 ? "'\\0'" : v === 10 ? "'\\n'" : v >= 32 && v < 127 ? "'" + String.fromCharCode(v) + "'" : String(v)) : ty.k === 'ptr' ? (v === 0 ? 'NULL' : String(v)) : isFlt(ty) ? (Number.isInteger(v) ? v.toFixed(1) : String(+v.toPrecision(7))) : String(v);
       return { addr, size: ty.size, ty: tname(ty), kind: ty.k, v, text, init };
     };

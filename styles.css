@@ -167,3 +167,5 @@ nav{display:flex;gap:2px;background:var(--card);border:var(--line);border-radius
 .review{grid-template-columns:minmax(0,1fr)}.review .qcode{max-width:100%;overflow-x:auto}
 .tug.won .team{right:calc(50% - clamp(37px,7.5vw,64px))}.tug.lost .team{left:calc(50% - clamp(37px,7.5vw,64px))}
 .write>.tag,.write>.help{margin-left:0}
+/* phones: C++ lines are long, so code that can't be edited is a little smaller. Editable code stays at 16px, or iPhones zoom in */
+@media(max-width:760px){.gut{min-width:56px}.gut .nums>*{padding:0 8px 0 28px}.hopper{left:1px;width:29px}.hopper svg{width:28px}.code-pre,.code-ta{padding-left:4px}.code-box:not(.editable) .code-pre{font-size:13.500px;padding-right:12px}.qcode{font-size:14px}}

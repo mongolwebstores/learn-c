@@ -185,6 +185,6 @@ function drawArrows(el, seen = new Set()) {
   });
   seen.clear(); now.forEach(x => seen.add(x)); svg.innerHTML = h;
 }
-function errText(e) { let t = L(ERRS[e.code] || ERRS.unexpected); if (e.cpp) t = t.replace(/\bC\b(?!\+)/g, 'C++').replace('int main(void)', 'int main()').replace(/<stdio\.h>/, '<iostream>').replace('`stdio.h`', '`iostream`'); if (e.cpp && e.code === 'no_include') e = { a: e.a, b: CFox.cppName(e.b) }; return md(t).replace(/\{a\}/g, esc(e.a === undefined ? '' : e.a)).replace(/\{b\}/g, esc(e.b === undefined ? '' : e.b)); }
+function errText(e) { let t = L(ERRS[e.code] || ERRS.unexpected); if (e.cpp === false) t = t.replace(/C\+\+/g, 'C').replace('int main()', 'int main(void)').replace(/iostream/g, 'stdio.h'); else if (e.code === 'no_include') e = { a: e.a, b: CFox.cppName(e.b) }; return md(t).replace(/\{a\}/g, esc(e.a === undefined ? '' : e.a)).replace(/\{b\}/g, esc(e.b === undefined ? '' : e.b)); }
 Object.assign(window, { Lab, paint, esc, hillHTML, drawArrows, errText });
 })();

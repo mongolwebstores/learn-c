@@ -1,6 +1,6 @@
 # Amper
 
-A small site that teaches C to complete beginners, with a fox as the guide: https://mongolwebstores.github.io/learn-c/
+A small site that teaches C++ to complete beginners, with a fox as the guide: https://mongolwebstores.github.io/learn-c/
 
 Practice for a first C++ exam, with questions on paper rules and programs to write: https://mongolwebstores.github.io/learn-c/#/exam
 
